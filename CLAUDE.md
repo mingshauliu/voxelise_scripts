@@ -178,6 +178,43 @@ Before mass batch, run one realization and `np.allclose` against output from `/m
 
 Activate env: `source /mnt/home/mliu1/env/bin/activate` (Python 3.11).
 
+## Active state (2026-05-16)
+
+### IllustrisTNG_extras Mgas re-voxelize fix
+
+Bug in legacy `/mnt/home/mliu1/voxelise/IllustrisTNG50_128.py:voxelize_stack`: single-field deposit returned 3D array from `Voxelize`; `grid_fields[...,0]` then sliced last axis → `(128,128)` instead of `(128,128,128)`. voxlib/core.py:25-26 guards against it.
+
+**Cleanup done:** deleted 1751 bad files in `/mnt/home/mliu1/ceph/CAMELS-L50n512_128/IllustrisTNG_extras/`:
+- 876 Mcdm `SB35_148..1023`
+- 875 Mgas `SB35_149..1023`
+
+Remaining good: Mcdm `SB35_0..147` (148), Mgas `SB35_0..148` (149). IllustrisTNG_DM dir untouched, all 1024 Nbody files good.
+
+**Running job:** `6413771` array `0-15` (Mgas only, 875 IDs, PER=55).
+
+| task | SB35 range |
+|------|------------|
+| 0  | 149..203 |
+| 1  | 204..258 |
+| 2  | 259..313 |
+| 3  | 314..368 |
+| 4  | 369..423 |
+| 5  | 424..478 |
+| 6  | 479..533 |
+| 7  | 534..588 |
+| 8  | 589..643 |
+| 9  | 644..698 |
+| 10 | 699..753 |
+| 11 | 754..808 |
+| 12 | 809..863 |
+| 13 | 864..918 |
+| 14 | 919..973 |
+| 15 | 974..1023 (50) |
+
+Driver: [scripts/fix_l50_extras.py](scripts/fix_l50_extras.py). Slurm: [slurm/fix_l50_extras.sh](slurm/fix_l50_extras.sh).
+
+**TODO after job:** Mcdm `SB35_148..1023` still missing (deferred per user). Re-run with Mcdm-only driver when requested.
+
 ## Legacy file mapping
 
 | old | new |

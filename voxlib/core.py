@@ -22,6 +22,8 @@ def voxelize_stack(fields, pos, R, BoxSize, Vvoxel, grid, rtol=5e-4, strict=True
     grid_fields = np.zeros((grid, grid, grid, len(fields)), dtype=np.float32)
     with Voxelize(use_gpu=False) as v:
         grid_fields = v(BoxSize, pos, R, fields_npy, grid_fields) * Vvoxel
+    if grid_fields.ndim == 3:
+        grid_fields = grid_fields[..., None]
 
     for k, val in fields.items():
         ds = np.sum(val, dtype=np.float64)

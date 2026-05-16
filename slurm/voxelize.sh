@@ -40,7 +40,8 @@ case "$MODE" in
     ne)          python scripts/voxelize_ne.py    "$@" ;;
     nbody)       python scripts/voxelize_nbody.py "$@" ;;
     tng300dark)  python scripts/voxelize_tng300dark.py "$@" ;;
-    *) echo "Usage: $0 {hydro|ne|nbody|tng300dark} [args...]"; exit 1 ;;
+    tng300field) python scripts/voxelize_tng300field_gas.py "$@" ;;
+    *) echo "Usage: $0 {hydro|ne|nbody|tng300dark|tng300field} [args...]"; exit 1 ;;
 esac
 
 echo "Done: $(date)"
