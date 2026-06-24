@@ -1,7 +1,34 @@
 """Voxelization primitives: stacked deposit, kNN radii, voxel volume."""
 import numpy as np
 import camels_library as CL
+import MAS_library as MASL
 from voxelize import Voxelize
+
+
+def ngp_stack(fields, pos, BoxSize, grid, rtol=5e-4, strict=True):
+    """Pure NGP histogram deposit, no kernel smoothing.
+
+    Same API as voxelize_stack but skips kNN radii / spherical-kernel deposit.
+    Each particle dumped into a single cell (MASL.MA with scheme 'NGP', mass-
+    weighted). Conserves sum exactly by construction.
+    """
+    out = {}
+    for k, val in fields.items():
+        g = np.zeros((grid, grid, grid), dtype=np.float32)
+        MASL.MA(pos.astype(np.float32, copy=False), g, BoxSize, "NGP",
+                W=val.astype(np.float32, copy=False))
+        out[k] = g
+        ds = np.sum(val, dtype=np.float64)
+        gs = np.sum(g, dtype=np.float64)
+        print(f"Sum      {k} = {ds:.6e}")
+        print(f"Sum grid {k} = {gs:.6e}  [NGP]")
+        if not np.isclose(ds, gs, rtol=rtol):
+            diff = abs(ds - gs) / max(abs(ds), 1e-30)
+            msg = f"[{k}] NGP relative difference: {diff:.3e}"
+            if strict:
+                raise RuntimeError(msg)
+            print(f"WARNING: {msg}")
+    return out
 
 
 def voxelize_stack(fields, pos, R, BoxSize, Vvoxel, grid, rtol=5e-4, strict=True):

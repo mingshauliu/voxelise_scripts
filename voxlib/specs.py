@@ -72,6 +72,28 @@ SIM_SPECS = {
         bh_mass_dset="Masses", dm_uniform_mass=True,
         ne_strategy="CL",
     ),
+    # CAMELS L25n256 Astrid / SIMBA hydro: same single-file snapshot_090.hdf5 layout
+    # and unit conventions as IllustrisTNG (verified: PartType0 has ElectronAbundance,
+    # Density, StarFormationRate, Coordinates, Masses; box 25 Mpc/h, z=0 @ snap 90).
+    # ne uses the camels_library formula (ne_strategy="CL"), which is self-contained
+    # (reads Density/ElectronAbundance/SFR directly) -> metals/B/stars fields are
+    # irrelevant for the ne path and take harmless defaults.
+    "Astrid": SimSpec(
+        name="Astrid", box_label="L25n256", box_mpc=25.0,
+        snap_template="snapshot_{snapnum:03d}.hdf5",
+        coords_in_kpc_h=True, density_factor=1e19,
+        has_B=False, stars_have_age=False,
+        dm_uniform_mass=True,
+        ne_strategy="CL",
+    ),
+    "SIMBA": SimSpec(
+        name="SIMBA", box_label="L25n256", box_mpc=25.0,
+        snap_template="snapshot_{snapnum:03d}.hdf5",
+        coords_in_kpc_h=True, density_factor=1e19,
+        has_B=False, stars_have_age=False,
+        dm_uniform_mass=True,
+        ne_strategy="CL",
+    ),
     "IllustrisTNG_DM": SimSpec(
         name="IllustrisTNG_DM", box_label="L25n256", box_mpc=25.0,
         snap_template="snapshot_{snapnum:03d}.hdf5",
@@ -107,6 +129,21 @@ SIM_SPECS = {
         bh_mass_dset="SubgridMasses",
         dm_uniform_mass=False,
         ne_strategy="EAGLE",
+    ),
+    # CAMELS L50n512 gas (IllustrisTNG disk dir), 16-chunk snapshots.
+    # CV/LH chunk files are `snapshot_{snapnum:03d}.{chunk}.hdf5` (NOT `snap_...`
+    # like IllustrisTNG_extras). Used for the CV-suite L50 voxelization.
+    "IllustrisTNG_L50": SimSpec(
+        name="IllustrisTNG", box_label="L50n512", box_mpc=50.0,
+        snap_template="snapshot_{snapnum:03d}.{chunk}.hdf5",
+        chunked=True, num_chunks=16,
+        snap_subdir="snapdir_{snapnum:03d}",
+        coords_in_kpc_h=True, density_factor=1e19,
+        metals_dset="GFM_Metals", metallicity_dset="GFM_Metallicity",
+        mg_idx=6, fe_idx=8,
+        has_B=True, stars_have_age=True,
+        bh_mass_dset="Masses", dm_uniform_mass=True,
+        ne_strategy="CL",
     ),
     # CAMELS L50n512, 16-chunk snapshots
     "IllustrisTNG_extras": SimSpec(

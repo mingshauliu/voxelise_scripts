@@ -22,9 +22,13 @@ def main():
     ap.add_argument("--MAS", default="NGP")
     ap.add_argument("--with_temperature", action="store_true",
                     help="Include T grid (only EAGLE has Temperatures dataset).")
+    ap.add_argument("--mgas_only", action="store_true",
+                    help="Deposit + save ONLY Mgas (skip cdm/stars/BH/metals/Mtot).")
     ap.add_argument("--no_skip_existing", action="store_true")
     ap.add_argument("--onep_prefix", default="",
                     help="Optional prefix for 1P ids (e.g. 'p' to get '1P_p1_0').")
+    ap.add_argument("--algo", default="kNN", choices=["kNN", "NGP"],
+                    help="Deposit method. NGP = pure mass-weighted histogram, no SPH smoothing.")
     args = ap.parse_args()
 
     generate_hydro_grids(
@@ -35,6 +39,8 @@ def main():
         want_temperature=args.with_temperature,
         skip_existing=not args.no_skip_existing,
         onep_prefix=args.onep_prefix,
+        mgas_only=args.mgas_only,
+        algo=args.algo,
     )
 
 

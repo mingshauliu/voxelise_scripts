@@ -21,6 +21,8 @@ def main():
     ap.add_argument("--no_velocity", action="store_true",
                     help="Skip mass-weighted velocity grid (only mass grid).")
     ap.add_argument("--no_skip_existing", action="store_true")
+    ap.add_argument("--algo", default="kNN", choices=["kNN", "NGP"],
+                    help="Deposit method. NGP = pure histogram (mass-weighted), no kernel smoothing.")
     args = ap.parse_args()
 
     generate_nbody_grids(
@@ -30,6 +32,7 @@ def main():
         start=args.start, end=args.end,
         do_velocity=not args.no_velocity,
         skip_existing=not args.no_skip_existing,
+        algo=args.algo,
     )
 
 

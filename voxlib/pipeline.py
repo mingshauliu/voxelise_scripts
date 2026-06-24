@@ -3,7 +3,7 @@ import os
 import numpy as np
 import MAS_library as MASL
 
-from .core import voxelize_stack, compute_radii, voxel_volume, safe_divide
+from .core import voxelize_stack, ngp_stack, compute_radii, voxel_volume, safe_divide
 from .specs import get_spec
 from .suites import enumerate_realizations, snapshot_path
 from .readers import load_hydro, load_nbody, compute_electron_density
@@ -27,22 +27,44 @@ def generate_hydro_grids(root, root_out, sim, suite, snapnum, grid,
                           kNN_k=32, kNN_threads=128, MAS="NGP",
                           start=0, end=None, verbose=True,
                           want_temperature=False, skip_existing=True,
-                          onep_prefix=""):
-    """Hydro: deposit Mgas, Mcdm, Mstar, Mtot + mass-weighted Vgas, Vcdm, Z, B, MgFe, T."""
+                          onep_prefix="", mgas_only=False, algo="kNN"):
+    """Hydro: deposit Mgas, Mcdm, Mstar, Mtot + mass-weighted Vgas, Vcdm, Z, B, MgFe, T.
+
+    mgas_only=True -> deposit + save ONLY Mgas (gas radii + gas deposit). Skips the
+    cdm kNN, stars/BH/metals load, and the Mtot conservation cross-check. Use for
+    runs that only need the gas-mass field (e.g. the upscaling L50-CV band)."""
     spec = get_spec(sim)
     ids = enumerate_realizations(suite, start=start, end=end, onep_prefix=onep_prefix)
 
     for ii in ids:
-        _print_banner(sim, snapnum, ii, grid)
+        _print_banner(sim, snapnum, ii, grid, "[Mgas-only]" if mgas_only else "")
 
         try:
             d = load_hydro(root, spec, suite, ii, snapnum,
+                           want_metals=not mgas_only, want_B=not mgas_only,
+                           want_stars=not mgas_only, want_bh=not mgas_only,
                            want_temperature=want_temperature)
         except FileNotFoundError as e:
             print(f"Snapshot not found: {e}; skip")
             continue
 
         BoxSize = d["BoxSize"]; redshift = d["redshift"]; Ntot = d["Ntot"]
+
+        if mgas_only:
+            fout_mgas = _out_path(root_out, sim, "Mgas", grid, ii, redshift)
+            _ensure_outdir(fout_mgas)
+            if skip_existing and os.path.exists(fout_mgas):
+                print(f"Already done: {fout_mgas}")
+                continue
+            if algo == "NGP":
+                fg = ngp_stack({"Mgas": d["Mg"]}, d["pos_g"], BoxSize, grid)
+            else:
+                Rg = compute_radii(d["pos_g"], kNN_k, BoxSize, kNN_threads, verbose)
+                Vv = voxel_volume(BoxSize, grid)
+                fg = voxelize_stack({"Mgas": d["Mg"]}, d["pos_g"], Rg, BoxSize, Vv, grid)
+            np.save(fout_mgas, fg["Mgas"])
+            print(f"saved {fout_mgas}  sum={np.sum(fg['Mgas']):.6e}  [{algo}]")
+            continue
 
         ftypes = ["Mgas", "Mcdm", "Mstar", "Mtot", "Vgas", "Vcdm", "Z", "MgFe"]
         if spec.has_B and d["B"] is not None: ftypes.append("B")
@@ -55,10 +77,13 @@ def generate_hydro_grids(root, root_out, sim, suite, snapnum, grid,
             print(f"Already done: {fout['Mtot']}")
             continue
 
-        Rg = compute_radii(d["pos_g"], kNN_k, BoxSize, kNN_threads, verbose)
-        Rc = compute_radii(d["pos_c"], kNN_k, BoxSize, kNN_threads, verbose)
-        Vv = voxel_volume(BoxSize, grid)
-        print("radii done")
+        if algo == "NGP":
+            print("algo=NGP, skipping kNN radii")
+        else:
+            Rg = compute_radii(d["pos_g"], kNN_k, BoxSize, kNN_threads, verbose)
+            Rc = compute_radii(d["pos_c"], kNN_k, BoxSize, kNN_threads, verbose)
+            Vv = voxel_volume(BoxSize, grid)
+            print("radii done")
 
         # ---- gas ----
         fields_g = {
@@ -74,7 +99,10 @@ def generate_hydro_grids(root, root_out, sim, suite, snapnum, grid,
             fields_g["MgasT"] = d["Mg"] * d["T"]
         fields_g = {k: v for k, v in fields_g.items() if v is not None}
 
-        fields_g = voxelize_stack(fields_g, d["pos_g"], Rg, BoxSize, Vv, grid)
+        if algo == "NGP":
+            fields_g = ngp_stack(fields_g, d["pos_g"], BoxSize, grid)
+        else:
+            fields_g = voxelize_stack(fields_g, d["pos_g"], Rg, BoxSize, Vv, grid)
 
         np.save(fout["Mgas"], fields_g["Mgas"])
         np.save(fout["Vgas"], safe_divide(fields_g["MgasVgas"], fields_g["Mgas"]))
@@ -88,7 +116,10 @@ def generate_hydro_grids(root, root_out, sim, suite, snapnum, grid,
 
         # ---- dark matter ----
         fields_c = {"Mcdm": d["Mc"], "McdmVcdm": d["Mc"] * d["vel_c"]}
-        fields_c = voxelize_stack(fields_c, d["pos_c"], Rc, BoxSize, Vv, grid)
+        if algo == "NGP":
+            fields_c = ngp_stack(fields_c, d["pos_c"], BoxSize, grid)
+        else:
+            fields_c = voxelize_stack(fields_c, d["pos_c"], Rc, BoxSize, Vv, grid)
         np.save(fout["Mcdm"], fields_c["Mcdm"])
         np.save(fout["Vcdm"], safe_divide(fields_c["McdmVcdm"], fields_c["Mcdm"]))
 
@@ -170,7 +201,7 @@ def generate_ne_grids(root, root_out, sim, suite, snapnum, grid,
 def generate_nbody_grids(root, root_out, sim, suite, snapnum, grid,
                           kNN_k=32, kNN_threads=128,
                           start=0, end=None, verbose=True,
-                          do_velocity=True, skip_existing=True):
+                          do_velocity=True, skip_existing=True, algo="kNN"):
     """N-body DM density (and optional velocity) grids."""
     spec = get_spec(sim)
     ids = enumerate_realizations(suite, start=start, end=end)
@@ -192,12 +223,15 @@ def generate_nbody_grids(root, root_out, sim, suite, snapnum, grid,
             continue
 
         try:
-            Rc = compute_radii(d["pos_c"], kNN_k, BoxSize, kNN_threads, verbose, eps=1e-8)
-            Vv = voxel_volume(BoxSize, grid)
             fields = {"Mcdm": d["Mc"]}
             if do_velocity:
                 fields["McdmVcdm"] = d["Mc"] * d["vel_c"]
-            fields = voxelize_stack(fields, d["pos_c"], Rc, BoxSize, Vv, grid, strict=False)
+            if algo == "NGP":
+                fields = ngp_stack(fields, d["pos_c"], BoxSize, grid, strict=False)
+            else:
+                Rc = compute_radii(d["pos_c"], kNN_k, BoxSize, kNN_threads, verbose, eps=1e-8)
+                Vv = voxel_volume(BoxSize, grid)
+                fields = voxelize_stack(fields, d["pos_c"], Rc, BoxSize, Vv, grid, strict=False)
             np.save(fout_mass, fields["Mcdm"])
             if do_velocity:
                 np.save(fout_vel, safe_divide(fields["McdmVcdm"], fields["Mcdm"]))

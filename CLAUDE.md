@@ -27,9 +27,18 @@ slurm/
 | `IllustrisTNG_DM`        | L25n256 | single file (DM)  | n/a         |
 | `Magneticum`             | L25n256 | single file       | CL          |
 | `Swift-EAGLE`            | L25n256 | single file       | EAGLE dset  |
-| `IllustrisTNG_extras`    | L50n512 | 16 chunks         | CL per chunk|
+| `IllustrisTNG_extras`    | L50n512 | 16 chunks (`snap_`)| CL per chunk|
+| `IllustrisTNG_L50`       | L50n512 | 16 chunks (`snapshot_`)| CL per chunk|
+| `IllustrisTNG_DM_L50`    | L50n512 | single file (DM)  | n/a         |
 
 Add new sim: append `SimSpec(...)` to `voxlib/specs.py:SIM_SPECS`. No reader/pipeline changes needed unless new physics.
+
+**L50n512 gas chunk naming**: `IllustrisTNG_extras` uses `snap_090.{c}.hdf5`;
+`IllustrisTNG_L50` (CV/LH gas under the `IllustrisTNG` disk dir) uses
+`snapshot_090.{c}.hdf5`. Both `snapdir_090/`, 16 chunks. Hydro output dir = the
+`--sim` KEY (so `IllustrisTNG_L50` gas → `IllustrisTNG_L50/`), but Nbody output dir =
+`spec.name` (`generate_nbody_grids` uses `spec.name`, NOT the key), so
+`IllustrisTNG_DM_L50` Nbody → `IllustrisTNG_DM/` (name="IllustrisTNG_DM").
 
 ## Supported suites
 
@@ -177,6 +186,26 @@ Before mass batch, run one realization and `np.allclose` against output from `/m
 - `h5py`, `numpy`
 
 Activate env: `source /mnt/home/mliu1/env/bin/activate` (Python 3.11).
+
+## IllustrisTNG L50n512 CV suite (2026-06-18) — for upscaling L300 validation
+
+27 fixed-cosmology realizations (CV_0..26), 128³, z=0 (snap 090) → the L50
+cosmic-variance reference band for the upscaling L300 crop validation
+([[../latent_pipeline]] sibling `../upscaling/analyze_l50_crops.py`).
+
+- Inputs: `/mnt/home/camels/ceph/Sims/{IllustrisTNG_DM,IllustrisTNG}/L50n512/CV/CV_i`
+  (gas = 16-chunk `snapdir_090/snapshot_090.{c}.hdf5`; DM = single `snap_090.hdf5`).
+  Header-verified: HubbleParam 0.6711, BoxSize 50000 kpc/h→50 Mpc/h, z=0, DM 512³.
+- Specs added: `IllustrisTNG_L50` (gas), `IllustrisTNG_DM_L50` (nbody, pre-existing).
+- Outputs (consistent w/ upscaling `CAMELS-L50n512_128`, same `{field}_{grid}_{ii}_z` naming).
+  ONLY Nbody + Mgas (nbody `--no_velocity`, gas `--mgas_only`):
+  - `…/CAMELS-L50n512_128/IllustrisTNG_DM/Nbody_128_CV_i_z=0.0.npy`  (dir = spec.name)
+  - `…/CAMELS-L50n512_128/IllustrisTNG_L50/Mgas_128_CV_i_z=0.0.npy`  (dir = --sim key)
+- Submit (USER, FI policy): `sbatch slurm/voxelize_cv_l50.sh` (array 0-26, 128 CPU/200G/1d each).
+  skip-existing ON. Path wiring + headers validated; heavy deposit not run locally.
+- **Downstream** (not done): stack the 27 CV Mgas → apply the SAME log transform as the
+  synth/training Grids_Mgas, then overlay as the CV band in `analyze_l50_crops.py`
+  (npz already reserves the slot). Mgas raw = physical Msun/h; synth is log space.
 
 ## Active state (2026-05-16)
 
